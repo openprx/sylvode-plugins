@@ -4,12 +4,13 @@ name: pr
 #  - `pull_request` (never `pull_request_target`), so a fork PR runs without secrets and with a
 #    read-only token.
 #  - No secrets are referenced anywhere in this file.
-#  - `sv-index` is built from source at a pinned revision of the public Sylvode repository.
+#  - `sv-index` is built from source at a pinned full commit of the public Sylvode repository.
 #  - Never add `--resolve` or `--ca-file` to an `sv-index` call: they skip the public-address
 #    rule and add trust roots.
-#  - Maintainer authorisation reads the BASE branch's publishers/<id>.json, never the PR's copy.
+#  - Maintainer authorisation reads the BASE publishers/<id>.json (the first parent of the merge
+#    commit), never the PR's copy.
 # Note: a PR may also edit this file. CODEOWNERS makes the owner review such a change; require
-# the `check` job and code-owner review in branch protection.
+# the `check` job, code-owner review and up-to-date branches in branch protection.
 on:
   pull_request:
 
@@ -21,9 +22,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # PLACEHOLDER pin: the commit of openprx/sylvode that provides the `sv-index` crate. Replace it
-  # with a released tag's commit once one exists; keep it equal to nightly.yml.
-  SV_INDEX_REV: d6273d49
+  # Full commit of openprx/sylvode that provides the `sv-index` crate. Keep equal to nightly.yml.
+  SV_INDEX_REV: 3c45fbde3d64820ec2d5e885e013eefbd36732b0
   # Must match rust-toolchain.toml at SV_INDEX_REV.
   RUST_TOOLCHAIN: "1.97.1"
 
@@ -33,25 +33,32 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout head (merge of the PR into its base)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: head
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Find the base commit (first parent of the merge commit)
+        id: base
+        run: |
+          set -euo pipefail
+          git -C head rev-parse --verify --quiet HEAD^2 >/dev/null  # must be a merge commit
+          echo "sha=$(git -C head rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+
       - name: Checkout base branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ steps.base.outputs.sha }}
           path: base
           persist-credentials: false
 
       - name: Restore sv-index
         id: cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/sv-index
-          key: sv-index-${{ env.SV_INDEX_REV }}-${{ env.RUST_TOOLCHAIN }}
+          key: sv-index-${{ runner.os }}-${{ runner.arch }}-${{ env.SV_INDEX_REV }}-${{ env.RUST_TOOLCHAIN }}
 
       - name: Build sv-index
         if: steps.cache.outputs.cache-hit != 'true'
@@ -63,21 +70,31 @@ jobs:
       - name: Maintainer check (against the base branch)
         env:
           AUTHOR: ${{ github.event.pull_request.user.login }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
         run: |
           set -euo pipefail
+          # Workflow-command escaping for values that come from the PR (file names).
+          esc() {
+            local s="$1"
+            s="${s//'%'/'%25'}"
+            s="${s//$'\r'/'%0D'}"
+            s="${s//$'\n'/'%0A'}"
+            s="${s//':'/'%3A'}"
+            s="${s//','/'%2C'}"
+            printf '%s' "$s"
+          }
           cd head
           fail=0
           declare -A seen=()
           while IFS= read -r -d '' path; do
             case "$path" in
               publishers/*.json) id="${path#publishers/}"; id="${id%.json}" ;;
-              publishers/*) echo "::error file=$path::unexpected file under publishers/"; fail=1; continue ;;
+              publishers/*) echo "::error file=$(esc "$path")::unexpected file under publishers/"; fail=1; continue ;;
               plugins/*/*) id="${path#plugins/}"; id="${id%%/*}" ;;
-              plugins/*) echo "::error file=$path::unexpected file under plugins/"; fail=1; continue ;;
+              plugins/*) echo "::error file=$(esc "$path")::unexpected file under plugins/"; fail=1; continue ;;
               *) continue ;;   # index.json, docs, workflows: owner review through CODEOWNERS
             esac
-            [[ "$id" =~ ^[a-z0-9][a-z0-9-]{0,38}$ ]] || { echo "::error file=$path::invalid publisher id"; fail=1; continue; }
+            [[ "$id" =~ ^[a-z0-9][a-z0-9-]{0,38}$ ]] || { echo "::error file=$(esc "$path")::invalid publisher id"; fail=1; continue; }
             [[ -n "${seen[$id]:-}" ]] && continue
             seen[$id]=1
             base_file="../base/publishers/$id.json"
