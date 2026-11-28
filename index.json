@@ -1,6 +1,6 @@
 {
   "schema": "sv.plugin-index.v1",
-  "generated_at": 1795870908,
+  "generated_at": 1795872651,
   "title": {
     "en": "Sylvode plugins"
   },
@@ -53,6 +53,27 @@
       }
     }
   },
-  "publishers": {},
+  "publishers": {
+    "sylvode": {
+      "schema": "sv.plugin-index.publisher.v1",
+      "id": "sylvode",
+      "name": {
+        "en": "Sylvode",
+        "zh": "Sylvode"
+      },
+      "homepage": "https://github.com/openprx/sylvode",
+      "maintainers": [
+        "g1e2x87"
+      ],
+      "keys": [
+        {
+          "key_id": "ed25519:1f4b31daf60a7fcf04f0c2cb78690fe9",
+          "public_key": "gLrLI5UmXZVeM9u_pyljFrOe_0owphd7t4ap_t8pSCc",
+          "status": "active",
+          "added_at": 1795872651
+        }
+      ]
+    }
+  },
   "plugins": []
 }
