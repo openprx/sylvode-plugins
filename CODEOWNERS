@@ -1,0 +1,7 @@
+# The owner reviews and merges every change (trust model: the index is trusted because only the
+# owner merges). Enable "Require review from Code Owners" in branch protection for `main`.
+#
+# PLACEHOLDER: replace @OWNER_HANDLE with the GitHub login (or @org/team) of the repository
+# owner's maintainer before the repository goes live. Until then GitHub treats every rule below
+# as an invalid owner and review is not enforced.
+*  @OWNER_HANDLE

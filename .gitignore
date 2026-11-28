@@ -1,0 +1,5 @@
+*.svpkg
+*.zip
+*.key
+*.pem
+index.json.tmp

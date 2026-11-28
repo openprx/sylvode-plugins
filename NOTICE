@@ -1,0 +1,8 @@
+Sylvode plugin index
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This license covers the index tooling configuration, workflows and documentation in this
+repository. The index entries, descriptions and images under plugins/ and publishers/ are
+supplied by their publishers. The packages (.svpkg) that entries point to are not part of this
+repository: each one is hosted by its publisher and carries its own license, named in the
+"license" member of its plugin.json.

@@ -1,0 +1,58 @@
+{
+  "schema": "sv.plugin-index.v1",
+  "generated_at": 1795870908,
+  "title": {
+    "en": "Sylvode plugins"
+  },
+  "description": {
+    "en": "Public index of Sylvode plugins, form templates and layout packages."
+  },
+  "metadata": {
+    "categories": {
+      "automation": {
+        "title": {
+          "en": "Automation"
+        }
+      },
+      "finance": {
+        "title": {
+          "en": "Finance"
+        }
+      },
+      "forms": {
+        "title": {
+          "en": "Forms"
+        }
+      },
+      "integration": {
+        "title": {
+          "en": "Integration"
+        }
+      },
+      "layout": {
+        "title": {
+          "en": "Layout"
+        }
+      },
+      "productivity": {
+        "title": {
+          "en": "Productivity"
+        }
+      }
+    },
+    "labels": {
+      "open-source": {
+        "title": {
+          "en": "Open source"
+        }
+      },
+      "verified-source": {
+        "title": {
+          "en": "Verified source"
+        }
+      }
+    }
+  },
+  "publishers": {},
+  "plugins": []
+}

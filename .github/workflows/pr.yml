@@ -1,0 +1,100 @@
+name: pr
+
+# Validates every pull request. Hostile input: the PR content is untrusted.
+#  - `pull_request` (never `pull_request_target`), so a fork PR runs without secrets and with a
+#    read-only token.
+#  - No secrets are referenced anywhere in this file.
+#  - `sv-index` is built from source at a pinned revision of the public Sylvode repository.
+#  - Never add `--resolve` or `--ca-file` to an `sv-index` call: they skip the public-address
+#    rule and add trust roots.
+#  - Maintainer authorisation reads the BASE branch's publishers/<id>.json, never the PR's copy.
+# Note: a PR may also edit this file. CODEOWNERS makes the owner review such a change; require
+# the `check` job and code-owner review in branch protection.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  # PLACEHOLDER pin: the commit of openprx/sylvode that provides the `sv-index` crate. Replace it
+  # with a released tag's commit once one exists; keep it equal to nightly.yml.
+  SV_INDEX_REV: d6273d49
+  # Must match rust-toolchain.toml at SV_INDEX_REV.
+  RUST_TOOLCHAIN: "1.97.1"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout head (merge of the PR into its base)
+        uses: actions/checkout@v4
+        with:
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout base branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Restore sv-index
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sv-index
+          key: sv-index-${{ env.SV_INDEX_REV }}-${{ env.RUST_TOOLCHAIN }}
+
+      - name: Build sv-index
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          cargo "+$RUST_TOOLCHAIN" install --git https://github.com/openprx/sylvode \
+            --rev "$SV_INDEX_REV" --locked --root "$RUNNER_TEMP/sv-index" sv-index
+
+      - name: Maintainer check (against the base branch)
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          cd head
+          fail=0
+          declare -A seen=()
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              publishers/*.json) id="${path#publishers/}"; id="${id%.json}" ;;
+              publishers/*) echo "::error file=$path::unexpected file under publishers/"; fail=1; continue ;;
+              plugins/*/*) id="${path#plugins/}"; id="${id%%/*}" ;;
+              plugins/*) echo "::error file=$path::unexpected file under plugins/"; fail=1; continue ;;
+              *) continue ;;   # index.json, docs, workflows: owner review through CODEOWNERS
+            esac
+            [[ "$id" =~ ^[a-z0-9][a-z0-9-]{0,38}$ ]] || { echo "::error file=$path::invalid publisher id"; fail=1; continue; }
+            [[ -n "${seen[$id]:-}" ]] && continue
+            seen[$id]=1
+            base_file="../base/publishers/$id.json"
+            if [[ -f "$base_file" && ! -L "$base_file" ]]; then
+              if ! jq -e --arg a "$AUTHOR" '(.maintainers // []) | map(ascii_downcase) | index($a | ascii_downcase)' "$base_file" >/dev/null; then
+                echo "::error::@$AUTHOR is not a maintainer of publisher '$id' on the base branch"
+                fail=1
+              fi
+            elif [[ -f "publishers/$id.json" && ! -e "../base/publishers/$id.json" ]]; then
+              echo "::notice::new publisher '$id': registered by @$AUTHOR, owner review decides"
+            else
+              echo "::error::publisher '$id' has no publishers/$id.json on the base branch; register it first"
+              fail=1
+            fi
+          done < <(git diff --no-renames --name-only -z "$BASE_SHA" HEAD)
+          exit "$fail"
+
+      - name: sv-index check
+        run: |
+          "$RUNNER_TEMP/sv-index/bin/sv-index" check head --base base --download changed
